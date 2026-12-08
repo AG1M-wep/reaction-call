@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d0b14">
+<title>Reaction Call</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bangers&family=Press+Start+2P&family=Rubik:wght@400;500;700&display=swap">
+<style>
+/* VOICE: a phone call that's in on the joke: calm frosted controls, loud comic reactions
+   IDEA: a phone's call screen: the other person full-bleed, you in a floating corner tile
+   PICTURE: the live video; before a call, a cartoon stand-in shows the reactions off on a loop
+   COLOUR and TYPE: night ink #0d0b14 under frosted glass, comic yellow #ffd23f, hot pink #ff3d7f, hang-up red; Bangers for the name, Rubik for the rest
+   LAYOUT: full-screen stage; one glass card or one control pill at the bottom; the reaction tray slides up above the pill */
+:root{--ink:#fff;--mute:rgba(255,255,255,.74);--glass:rgba(20,17,32,.74);--line:rgba(255,255,255,.15);--yel:#ffd23f;--pink:#ff3d7f;--red:#ff3b4f}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#0d0b14;color:var(--ink);font:16px/1.45 Rubik,system-ui,sans-serif;-webkit-tap-highlight-color:transparent;overflow:hidden}
+#app{position:fixed;inset:0;overflow:hidden;background:#0d0b14}
+#remote{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none;background:#000}
+#me{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+body[data-state=call] #remote{display:block}
+body[data-state=call] #me{inset:auto;top:calc(env(safe-area-inset-top) + 14px);right:14px;width:min(30vw,210px);height:auto;border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.5),0 0 0 1px var(--line);z-index:2}
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border:1px solid var(--line)}
+.pill{position:absolute;top:calc(env(safe-area-inset-top) + 14px);left:14px;padding:7px 14px;border-radius:999px;font-size:14px;font-weight:500;display:none;z-index:3;font-variant-numeric:tabular-nums}
+body[data-state=call] .pill,body[data-state=invite] .pill{display:block}
+.toast{position:absolute;top:calc(env(safe-area-inset-top) + 60px);left:50%;transform:translateX(-50%);padding:9px 16px;border-radius:999px;font-size:14px;z-index:9;opacity:0;transition:opacity .3s;pointer-events:none;max-width:calc(100% - 28px);text-align:center}
+.toast.show{opacity:1}
+.sheet{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 18px);width:min(460px,calc(100% - 24px));border-radius:26px;padding:22px;z-index:4}
+.sheet section{display:none;gap:12px}
+body[data-state=home] [data-for=home],body[data-state=invite] [data-for=invite],body[data-state=join] [data-for=join],
+body[data-state=connecting] [data-for=connecting],body[data-state=ended] [data-for=ended]{display:grid}
+body[data-state=call] .sheet,body.trayopen .sheet{display:none}
+body[data-state=invite] .sheet{bottom:calc(env(safe-area-inset-bottom) + 104px)}
+.brand{margin:0;font:400 46px/1 Bangers,Impact,sans-serif;letter-spacing:.02em;color:var(--yel)}
+.brand span{color:var(--pink)}
+.sheet h2{margin:0;font-size:22px;line-height:1.2}
+.sheet p{margin:0;color:var(--mute)}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.btn{min-height:50px;padding:12px 20px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.1);font-weight:500}
+.primary{background:var(--yel);color:#1a1400;border-color:var(--yel);font-weight:700}
+.link{background:none;border:0;color:var(--mute);text-decoration:underline;min-height:44px;padding:8px}
+.linkrow{display:flex;gap:8px}
+.linkrow input{flex:1;min-height:50px;border-radius:14px;border:1px solid var(--line);background:rgba(0,0,0,.35);color:#fff;font:16px Rubik,sans-serif;padding:0 14px}
+.wait{display:flex;align-items:center;gap:10px;font-size:15px}
+.pulse{width:10px;height:10px;border-radius:50%;background:#3ddc97;flex:none;animation:pulse 1.4s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(61,220,151,.6)}100%{box-shadow:0 0 0 12px rgba(61,220,151,0)}}
+.controls{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 18px);display:none;gap:12px;padding:10px;border-radius:999px;z-index:5}
+body[data-state=call] .controls,body[data-state=invite] .controls{display:flex}
+.cb{width:56px;height:56px;border-radius:50%;border:0;background:rgba(255,255,255,.16);display:grid;place-items:center;padding:0}
+.cb svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.cb .slash{display:none}
+.cb.off{background:#fff;color:#14121c}
+.cb.off .slash{display:inline}
+.cb.on{background:var(--pink)}
+.cb.end{background:var(--red)}
+.cb.end svg{fill:#fff;stroke:none}
+.cb[hidden]{display:none}
+.tray{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 100px);width:min(580px,calc(100% - 24px));max-height:min(62vh,560px);overflow:auto;border-radius:24px;padding:16px;z-index:6;display:none}
+body.trayopen .tray{display:block}
+body:not([data-state=call]):not([data-state=invite]) .tray{display:none}
+.trayhead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-bottom:10px}
+.trayhead h3{margin:0;font:400 26px/1 Bangers,Impact,sans-serif;letter-spacing:.02em;flex:1}
+.tog{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:14px;color:var(--mute);cursor:pointer}
+.tog input[type=range]{accent-color:var(--pink);width:96px}
+.sw{position:relative;display:inline-block;width:44px;height:26px;flex:none}
+.sw input{position:absolute;inset:0;opacity:0;margin:0;width:100%;height:100%;cursor:pointer;z-index:1}
+.sw i{position:absolute;inset:0;border-radius:99px;background:rgba(255,255,255,.22);transition:background .2s}
+.sw i::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .2s}
+.sw input:checked+i{background:var(--pink)}
+.sw input:checked+i::after{transform:translateX(18px)}
+.sw input:focus-visible+i{outline:3px solid var(--yel);outline-offset:2px}
+.trk{margin:0 0 10px;font-size:13px;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.grid button{display:grid;gap:1px;text-align:left;min-height:58px;padding:9px 12px;border-radius:14px;border:0;background:rgba(255,255,255,.09);transition:background .2s}
+.grid button:hover{background:rgba(255,255,255,.16)}
+.grid button.hit{background:rgba(255,61,127,.45)}
+.grid b{font-size:15px;font-weight:700}
+.grid small{font-size:12.5px;color:var(--mute)}
+#unmute{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:7}
+#unmute[hidden]{display:none}
+#cam{position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none}
+@media(max-width:380px){.cb{width:50px;height:50px}.controls{gap:9px}.brand{font-size:40px}}
+@media(prefers-reduced-motion:reduce){.pulse{animation:none}.toast,.sw i,.sw i::after,.grid button{transition:none}}
+</style>
+</head>
+<body data-state="home">
+<div id="app">
+  <video id="remote" playsinline autoplay aria-label="Your friend's video"></video>
+  <canvas id="me" width="960" height="540" aria-label="Your video with reactions"></canvas>
+  <div class="pill glass" id="pill"></div>
+  <div class="toast glass" id="toast" role="status"></div>
+  <button class="btn primary" id="unmute" type="button" hidden>Tap to hear your friend</button>
+
+  <div class="sheet glass">
+    <section data-for="home">
+      <h1 class="brand">Reaction<span>Call</span></h1>
+      <p>Video calls where your face and hands set off reactions. A peace sign drops shades on you, a thumbs down brings the rain. No app, just a link.</p>
+      <button class="btn primary" id="bStart" type="button">Start a call</button>
+      <button class="link" id="bStartToon" type="button">No camera? Be a cartoon</button>
+    </section>
+    <section data-for="invite">
+      <h2>Send this link to your friend</h2>
+      <div class="linkrow"><input id="inviteUrl" readonly aria-label="Call link"><button class="btn" id="bCopy" type="button">Copy</button></div>
+      <button class="btn primary" id="bShare" type="button">Share link</button>
+      <p class="wait"><span class="pulse"></span>Waiting for them to open it. Try a reaction meanwhile.</p>
+    </section>
+    <section data-for="join">
+      <h1 class="brand">Reaction<span>Call</span></h1>
+      <p>You're invited to a video call with reactions. Pull a face or a hand sign and something ridiculous happens.</p>
+      <button class="btn primary" id="bJoin" type="button">Join with camera</button>
+      <button class="link" id="bJoinToon" type="button">Join as a cartoon</button>
+    </section>
+    <section data-for="connecting">
+      <h2>Connecting…</h2>
+      <p id="connMsg">Getting your call ready.</p>
+    </section>
+    <section data-for="ended">
+      <h2 id="endTitle">Call ended</h2>
+      <p id="endMsg"></p>
+      <button class="btn primary" id="bAgain" type="button">Rejoin</button>
+      <button class="link" id="bNew" type="button">Start a new call</button>
+    </section>
+  </div>
+
+  <div class="tray glass" id="tray">
+    <div class="trayhead">
+      <h3>Reactions</h3>
+      <label class="tog"><span class="sw"><input type="checkbox" id="oGest"><i></i></span>Auto from camera</label>
+      <label class="tog"><span class="sw"><input type="checkbox" id="oSound"><i></i></span>Sound</label>
+      <label class="tog">Strict <input type="range" id="oSens" min="1" max="5" step="1" aria-label="Gesture sensitivity"> Easy</label>
+    </div>
+    <p class="trk" id="trk"></p>
+    <div class="grid" id="grid"></div>
+  </div>
+
+  <nav class="controls glass" aria-label="Call controls">
+    <button class="cb" id="cMic" type="button" aria-label="Mute microphone"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><line class="slash" x1="3" y1="3" x2="21" y2="21"/></svg></button>
+    <button class="cb" id="cCam" type="button" aria-label="Turn camera off"><svg viewBox="0 0 24 24"><rect x="2.5" y="7" width="13" height="10" rx="2"/><path d="M15.5 10.5l6-3.5v10l-6-3.5z"/><line class="slash" x1="3" y1="3" x2="21" y2="21"/></svg></button>
+    <button class="cb" id="cFlip" type="button" aria-label="Switch camera" hidden><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 13.7-5.7L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 0 1-13.7 5.7L4 15.5M4 20v-4.5h4.5"/></svg></button>
+    <button class="cb" id="cReact" type="button" aria-label="Reactions"><svg viewBox="0 0 24 24"><path d="M11 3l1.9 5 5 1.9-5 1.9-1.9 5-1.9-5-5-1.9 5-1.9z"/><path d="M18.5 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg></button>
+    <button class="cb end" id="cEnd" type="button" aria-label="Hang up"><svg viewBox="0 0 24 24"><path d="M2.5 13.6c5.3-4.8 13.7-4.8 19 0l-2.4 3.1-3.9-1.5v-2.6c-2.1-.7-4.3-.7-6.4 0v2.6l-3.9 1.5z"/></svg></button>
+  </nav>
+</div>
+<video id="cam" playsinline muted></video>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script type="module">
+const $ = s => document.querySelector(s);
+const MPV = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MODEL = {
+  hand: 'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task',
+  face: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task'
+};
+const FC = 'Bangers, Impact, sans-serif', FP = "'Press Start 2P', monospace", FU = 'Rubik, system-ui, sans-serif';
+const cv = $('#me'), ctx = cv.getContext('2d'), cam = $('#cam'), remote = $('#remote');
+let W = 960, H = 540, u = .75;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+
+/* ---------- settings ---------- */
+const KEY = 'reaction-call:v1';
+const opts = Object.assign({ sound: true, gest: true, sens: 3 }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })());
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(opts)); } catch (e) {} };
+const KS = [1.25, 1.12, 1, .88, .76];
+const K = () => KS[clamp(Math.round(opts.sens), 1, 5) - 1];
+
+const E = {
+  out: x => 1 - Math.pow(1 - x, 3),
+  back: x => { const c = 1.70158; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); },
+  inout: x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2
+};
+const fade = (p, a = .1, b = .15) => clamp(Math.min(a ? p / a : 1, b ? (1 - p) / b : 1), 0, 1);
+
+/* ---------- sound (synthesized) ---------- */
+let AC = null, BUS = null;
+function audio() {
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } }
+  if (AC.state === 'suspended') AC.resume().catch(() => {});
+  return AC;
+}
+function bus() {
+  const a = audio(); if (!a) return null;
+  if (!BUS) { const c = a.createDynamicsCompressor(), g = a.createGain(); g.gain.value = .6; c.connect(g); g.connect(a.destination); BUS = c; }
+  return BUS;
+}
+function tone({ type = 'sine', f = 440, f2 = 0, t = 0, d = .3, v = .3, lp = 0, vib = 0, vd = .03, sus = false } = {}) {
+  const a = audio(), o = bus(); if (!a || !o) return;
+  const t0 = a.currentTime + t, osc = a.createOscillator(), g = a.createGain();
+  osc.type = type; osc.frequency.setValueAtTime(f, t0);
+  if (f2) osc.frequency.exponentialRampToValueAtTime(f2, t0 + d);
+  g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(v, t0 + .015);
+  if (sus) g.gain.setValueAtTime(v, t0 + d * .75);
+  g.gain.exponentialRampToValueAtTime(.0001, t0 + d);
+  if (vib) { const l = a.createOscillator(), lg = a.createGain(); l.frequency.value = vib; lg.gain.value = f * vd; l.connect(lg).connect(osc.frequency); l.start(t0); l.stop(t0 + d + .05); }
+  let n = osc;
+  if (lp) { const fl = a.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = lp; osc.connect(fl); n = fl; }
+  n.connect(g).connect(o); osc.start(t0); osc.stop(t0 + d + .05);
+}
+function noise({ t = 0, d = .2, v = .3, type = 'lowpass', f = 1000, f2 = 0, q = 1 } = {}) {
+  const a = audio(), o = bus(); if (!a || !o) return;
+  const t0 = a.currentTime + t, len = Math.ceil(a.sampleRate * d), buf = a.createBuffer(1, len, a.sampleRate), ch = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+  const src = a.createBufferSource(), fl = a.createBiquadFilter(), g = a.createGain();
+  src.buffer = buf; fl.type = type; fl.Q.value = q; fl.frequency.setValueAtTime(f, t0);
+  if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t0 + d);
+  g.gain.setValueAtTime(v, t0); g.gain.exponentialRampToValueAtTime(.0001, t0 + d);
+  src.connect(fl).connect(g).connect(o); src.start(t0);
+}
+function powerChord() {
+  const a = audio(), o = bus(); if (!a || !o) return;
+  const t0 = a.currentTime, ws = a.createWaveShaper(), lp = a.createBiquadFilter(), g = a.createGain(), n = 1024, c = new Float32Array(n);
+  for (let i = 0; i < n; i++) c[i] = Math.tanh((i * 2 / n - 1) * 6);
+  ws.curve = c; lp.type = 'lowpass'; lp.frequency.value = 2600;
+  g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(.22, t0 + .02); g.gain.setValueAtTime(.22, t0 + 1); g.gain.exponentialRampToValueAtTime(.0001, t0 + 1.8);
+  ws.connect(lp).connect(g).connect(o);
+  for (const f of [82.4, 123.5, 164.8]) { const s = a.createOscillator(); s.type = 'sawtooth'; s.frequency.value = f; s.connect(ws); s.start(t0); s.stop(t0 + 1.9); }
+}
+
+/* ---------- face anchors ---------- */
+const S = { state: 'home', intent: '', wantToon: false, src: 'showcase', facing: 'user', camOff: false, face: null, faceSeen: 0, hand: {}, handT: new Set(), faceT: new Set(), sig: {}, gest: '', track: '', nextShow: 0, lastShow: '' };
+function makeFace(cx, cy, h, roll) {
+  const up = { x: Math.sin(roll), y: -Math.cos(roll) }, rt = { x: Math.cos(roll), y: Math.sin(roll) };
+  const at = (a, b) => ({ x: cx + rt.x * a * h + up.x * b * h, y: cy + rt.y * a * h + up.y * b * h });
+  return { cx, cy, h, roll, up, rt, top: at(0, .5), chin: at(0, -.5), le: at(-.15, .06), re: at(.15, .06), mouth: at(0, -.25), eyeDist: h * .3 };
+}
+const F = () => S.face || makeFace(W / 2, H * .5, Math.min(H * .46, W * .6), 0);
+const above = (f, k) => ({ x: f.top.x + f.up.x * k * f.h, y: f.top.y + f.up.y * k * f.h });
+const fit = { ox: 0, oy: 0, dw: 1, dh: 1 };
+function computeFit() {
+  const vw = cam.videoWidth || W, vh = cam.videoHeight || H, s = Math.max(W / vw, H / vh);
+  fit.dw = vw * s; fit.dh = vh * s; fit.ox = (W - fit.dw) / 2; fit.oy = (H - fit.dh) / 2;
+}
+function mapPt(l) { let x = fit.ox + l.x * fit.dw; const y = fit.oy + l.y * fit.dh; if (S.facing === 'user') x = W - x; return { x, y }; }
+function faceFromLm(lm) {
+  const P = i => mapPt(lm[i]);
+  const top = P(10), chin = P(152), m1 = P(13), m2 = P(14);
+  let a = P(468), b = P(473); if (a.x > b.x) [a, b] = [b, a];
+  const f = makeFace((top.x + chin.x) / 2, (top.y + chin.y) / 2, Math.hypot(top.x - chin.x, top.y - chin.y), Math.atan2(b.y - a.y, b.x - a.x));
+  Object.assign(f, { top, chin, le: a, re: b, mouth: { x: (m1.x + m2.x) / 2, y: (m1.y + m2.y) / 2 }, eyeDist: Math.hypot(b.x - a.x, b.y - a.y) });
+  return f;
+}
+const lerpPt = (a, b, k) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
+function smoothFace(prev, n, k) {
+  if (!prev) return n;
+  const o = { ...n };
+  for (const key of ['top', 'chin', 'le', 're', 'mouth']) o[key] = lerpPt(prev[key], n[key], k);
+  for (const key of ['cx', 'cy', 'h', 'roll', 'eyeDist']) o[key] = prev[key] + (n[key] - prev[key]) * k;
+  return o;
+}
+
+/* ---------- particles ---------- */
+let parts = [];
+const spawn = p => parts.push(Object.assign({ x: 0, y: 0, vx: 0, vy: 0, g: 0, drag: 0, life: 1, age: 0, rot: 0, vr: 0, size: 10, kind: 'conf', color: '#fff', scr: false }, p));
+function stepParts(dt) {
+  for (const p of parts) { p.age += dt; p.vy += p.g * dt; const k = 1 - p.drag * dt; p.vx *= k; p.vy *= k; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt; }
+  parts = parts.filter(p => p.age < p.life);
+  if (parts.length > 700) parts.splice(0, parts.length - 700);
+}
+function heartPath(c, s) {
+  c.beginPath(); c.moveTo(0, s * .32);
+  c.bezierCurveTo(-s * .1, s * .2, -s * .56, -s * .04, -s * .5, -s * .32);
+  c.bezierCurveTo(-s * .44, -s * .6, -s * .08, -s * .62, 0, -s * .34);
+  c.bezierCurveTo(s * .08, -s * .62, s * .44, -s * .6, s * .5, -s * .32);
+  c.bezierCurveTo(s * .56, -s * .04, s * .1, s * .2, 0, s * .32); c.closePath();
+}
+function drawParts(c, scr) {
+  for (const p of parts) {
+    if (p.scr !== scr) continue;
+    const k = p.age / p.life;
+    c.save(); c.globalAlpha = clamp((1 - k) * 2, 0, 1); c.translate(p.x, p.y); c.rotate(p.rot);
+    if (p.kind === 'conf') { c.scale(1, Math.sin(p.age * 11 + p.ph)); c.fillStyle = p.color; c.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2); }
+    else if (p.kind === 'drop') { c.strokeStyle = p.color; c.lineWidth = 3 * u; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, p.size); c.stroke(); }
+    else if (p.kind === 'flame') {
+      c.globalCompositeOperation = 'lighter';
+      const r = p.size * (1 - k * .6), g = c.createRadialGradient(0, 0, 0, 0, 0, r);
+      g.addColorStop(0, `rgba(255,${Math.round(230 - k * 170)},${Math.round(110 - k * 110)},${.85 * (1 - k)})`); g.addColorStop(1, 'rgba(255,40,0,0)');
+      c.fillStyle = g; c.beginPath(); c.arc(0, 0, r, 0, 7); c.fill();
+    }
+    else if (p.kind === 'heart') {
+      const s = p.size * Math.min(1, p.age / .15);
+      heartPath(c, s); c.fillStyle = p.color; c.fill(); c.lineWidth = s * .07; c.strokeStyle = 'rgba(90,0,35,.55)'; c.stroke();
+      c.fillStyle = 'rgba(255,255,255,.6)'; c.beginPath(); c.ellipse(-s * .24, -s * .3, s * .1, s * .06, -.6, 0, 7); c.fill();
+    }
+    else if (p.kind === 'txt') {
+      const s = p.size * (1 + k * (p.grow || 0));
+      c.font = `${s}px ${FC}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+      c.lineWidth = s * .16; c.strokeStyle = p.stroke || '#000'; c.strokeText(p.txt, 0, 0); c.fillStyle = p.color; c.fillText(p.txt, 0, 0);
+    }
+    c.restore();
+  }
+}
+
+/* ---------- drawing helpers ---------- */
+function caption(c, txt, a, o = {}) {
+  if (a <= 0) return;
+  const { font = FC, size = 92, fill = '#fff', stroke = '#14121c', x = W / 2, y = H - 80 * u, rot = 0, scale = 1, weight = 400 } = o;
+  const sz = size * u;
+  c.save(); c.globalAlpha = clamp(a, 0, 1); c.font = `${weight} ${sz}px ${font}`;
+  const fitK = Math.min(1, W * .92 / Math.max(1, c.measureText(txt).width + sz * .3));
+  c.translate(x, y); c.rotate(rot); c.scale(scale * fitK, scale * fitK);
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+  c.lineWidth = sz * .16; c.strokeStyle = stroke; c.strokeText(txt, 0, 0); c.fillStyle = fill; c.fillText(txt, 0, 0); c.restore();
+}
+function vignette(c, rgb, a, inner = .45) {
+  if (a <= 0) return;
+  const m = Math.min(W, H), g = c.createRadialGradient(W / 2, H / 2, m * inner, W / 2, H / 2, Math.max(W, H) * .62);
+  g.addColorStop(0, `rgba(${rgb},0)`); g.addColorStop(1, `rgba(${rgb},${a})`); c.fillStyle = g; c.fillRect(0, 0, W, H);
+}
+function drawCloud(c, x, y, s, a) {
+  const puffs = [[-.55, .1, .32], [-.25, -.14, .4], [.15, -.2, .45], [.52, .04, .33], [0, .12, .4]];
+  c.save(); c.globalAlpha = a; c.translate(x, y);
+  c.fillStyle = '#4b5566'; for (const [px, py, r] of puffs) { c.beginPath(); c.arc(px * s, py * s + s * .1, r * s, 0, 7); c.fill(); }
+  c.fillStyle = '#7d8a9c'; for (const [px, py, r] of puffs) { c.beginPath(); c.arc(px * s, py * s, r * s * .92, 0, 7); c.fill(); }
+  c.fillStyle = 'rgba(255,255,255,.25)'; c.beginPath(); c.arc(.05 * s, -.35 * s, .22 * s, 0, 7); c.fill();
+  c.restore();
+}
+const SHADES = ['#########################', '.#ww#######...#ww#######.', '.##ww######...##ww######.', '.##########...##########.', '..########.....########..'];
+function drawShades(c, x, y, w, roll, a) {
+  const cell = w / 25;
+  c.save(); c.globalAlpha = a; c.translate(x, y); c.rotate(roll); c.translate(-w / 2, -cell * 2.2);
+  for (let r = 0; r < 5; r++) for (let k = 0; k < 25; k++) {
+    const ch = SHADES[r][k]; if (ch === '.') continue;
+    c.fillStyle = ch === 'w' ? '#fff' : '#000'; c.fillRect(k * cell, r * cell, cell + .6, cell + .6);
+  }
+  c.restore();
+}
+function starburst(c, x, y, r, rot, j, fill, stroke) {
+  c.save(); c.translate(x, y); c.rotate(rot); c.beginPath();
+  for (let i = 0; i < j.length; i++) { const a = i / j.length * Math.PI * 2, rr = (i % 2 ? r * .55 : r) * j[i]; c.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+  c.closePath(); c.fillStyle = fill; c.fill(); c.lineWidth = r * .05; c.strokeStyle = stroke; c.lineJoin = 'round'; c.stroke(); c.restore();
+}
+function drawBulb(c, x, y, s, a, t, roll) {
+  c.save(); c.globalAlpha = a; c.translate(x, y); c.rotate(roll);
+  const g = c.createRadialGradient(0, 0, s * .2, 0, 0, s * 2.3);
+  g.addColorStop(0, 'rgba(255,230,90,.7)'); g.addColorStop(1, 'rgba(255,230,90,0)');
+  c.fillStyle = g; c.beginPath(); c.arc(0, 0, s * 2.3, 0, 7); c.fill();
+  c.strokeStyle = '#fff3a8'; c.lineWidth = s * .08; c.lineCap = 'round';
+  for (let i = 0; i < 10; i++) {
+    const an = i / 10 * Math.PI * 2 + t * .8, r1 = s * 1.25, r2 = s * (1.6 + .15 * Math.sin(t * 12 + i));
+    c.beginPath(); c.moveTo(Math.cos(an) * r1, Math.sin(an) * r1); c.lineTo(Math.cos(an) * r2, Math.sin(an) * r2); c.stroke();
+  }
+  c.beginPath(); c.arc(0, -s * .1, s * .85, Math.PI * .78, Math.PI * 2.22); c.lineTo(s * .32, s * .95); c.lineTo(-s * .32, s * .95); c.closePath();
+  c.fillStyle = '#ffe14d'; c.fill(); c.lineWidth = s * .06; c.strokeStyle = '#d99a00'; c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = s * .1; c.beginPath(); c.arc(-s * .05, -s * .15, s * .55, Math.PI * 1.1, Math.PI * 1.45); c.stroke();
+  c.strokeStyle = '#c46a00'; c.lineWidth = s * .05; c.beginPath(); c.moveTo(-s * .2, s * .3);
+  for (let i = 0; i <= 4; i++) c.lineTo(-s * .2 + i * s * .1, i % 2 ? s * .05 : s * .2); c.lineTo(s * .2, s * .3); c.stroke();
+  for (let i = 0; i < 3; i++) { c.fillStyle = i % 2 ? '#7d8390' : '#a2a8b4'; c.fillRect(-s * .34, s * .95 + i * s * .15, s * .68, s * .13); }
+  c.fillStyle = '#5c616c'; c.beginPath(); c.arc(0, s * 1.42, s * .14, 0, Math.PI); c.fill();
+  c.restore();
+}
+const stampCache = {};
+function stampImg(txt, col) {
+  if (stampCache[txt]) return stampCache[txt];
+  const o = document.createElement('canvas'); o.width = 640; o.height = 260;
+  const c = o.getContext('2d');
+  c.strokeStyle = col; c.fillStyle = col; c.lineWidth = 16; c.beginPath();
+  if (c.roundRect) c.roundRect(20, 20, 600, 220, 26); else c.rect(20, 20, 600, 220);
+  c.stroke(); c.font = `170px ${FC}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, 320, 142);
+  c.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < 900; i++) { c.beginPath(); c.arc(Math.random() * 640, Math.random() * 260, Math.random() * 3.2, 0, 7); c.fill(); }
+  return (stampCache[txt] = o);
+}
+
+/* ---------- the reactions ---------- */
+const CONF = ['#ffd23f', '#ff3d7f', '#3ddc97', '#4cc9f0', '#b98cff', '#ff8a3d', '#ffffff'];
+const cloudAt = f => { const q = above(f, .5); return { x: q.x, y: Math.max(q.y, f.h * .3) }; };
+// Captions sit above the bottom 20%, where the other person's call buttons cover the picture.
+const botY = e => H * .8 - (e.slot || 0) * 96 * u;
+const zk = p => p < .12 ? E.out(p / .12) : p > .86 ? 1 - E.inout((p - .86) / .14) : 1;
+const R = [
+  { id: 'womp', key: '1', name: 'Womp womp', how: '👎 Thumbs down', trig: 'Thumb_Down', hold: 300, dur: 2.8, bottom: true,
+    sfx() { [[196, 0, .34], [185, .36, .34], [174.6, .72, .34], [164.8, 1.08, 1.25]].forEach(([f, t, d], i) => tone({ type: 'sawtooth', f, t, d, v: .2, lp: 900, sus: true, vib: i === 3 ? 6 : 0, vd: .025 })); },
+    tick(e, p, dt) {
+      if (p < .15 || p > .85) return;
+      const f = F(), q = cloudAt(f);
+      for (let i = 0; i < 2; i++) if (Math.random() < dt * 22) spawn({ kind: 'drop', x: q.x + rand(-.3, .3) * f.h, y: q.y + f.h * .14, vy: rand(650, 800) * u, life: .45, size: f.h * .07, color: '#a9cbff' });
+    },
+    world(c, e, p) { const f = F(), q = cloudAt(f); drawCloud(c, q.x, q.y - (1 - E.out(clamp(p * 4, 0, 1))) * 260 * u + Math.sin(p * 18) * 4 * u, f.h * .42, fade(p, .05, .15)); },
+    screen(c, e, p) { c.fillStyle = `rgba(25,45,85,${.32 * fade(p)})`; c.fillRect(0, 0, W, H); caption(c, 'womp womp', fade(p), { y: botY(e), font: FU, weight: 700, size: 64, fill: '#d7e5ff', stroke: '#0c1a33' }); }
+  },
+  { id: 'deal', key: '2', name: 'Deal with it', how: '✌️ Peace sign', trig: 'Victory', hold: 350, dur: 3.4, bottom: true,
+    sfx() { noise({ d: 1.05, f: 300, f2: 3500, type: 'bandpass', q: 1.5, v: .22 }); tone({ f: 120, f2: 38, t: 1.15, d: .7, v: .7 }); noise({ t: 1.15, d: .12, f: 900, v: .35 }); },
+    world(c, e, p) {
+      const f = F(), m = { x: (f.le.x + f.re.x) / 2, y: (f.le.y + f.re.y) / 2 }, q = E.out(clamp(p / .34, 0, 1));
+      drawShades(c, m.x, m.y - (1 - q) * (m.y + 120 * u), f.eyeDist * 1.95, f.roll * q, fade(p, 0, .1));
+    },
+    screen(c, e, p) { if (p > .34) caption(c, 'DEAL WITH IT', fade(p, 0, .1) * clamp((p - .34) * 12, 0, 1), { y: botY(e), font: FP, size: 46, stroke: '#000' }); },
+    cam(e, p) { return { shake: p > .34 && p < .42 ? 18 * u : 0 }; }
+  },
+  { id: 'pow', key: '3', name: 'POW!', how: '✊ Fist', trig: 'Closed_Fist', hold: 250, dur: 1.3,
+    start(e) { e.j = Array.from({ length: 24 }, () => rand(.8, 1.15)); e.rot = rand(-.3, .3); e.word = pick(['POW!', 'BAM!', 'WHAM!', 'BONK!']); },
+    sfx() { noise({ d: .28, f: 3500, f2: 150, v: .7 }); tone({ f: 130, f2: 42, d: .35, v: .8 }); },
+    world(c, e, p) {
+      const at = e.at || { x: W * .7, y: H * .55 }, s = (p < .14 ? E.back(p / .14) : 1) * (1 + p * .15) * u, r = Math.max(1, 150 * s);
+      c.save(); c.globalAlpha = fade(p, 0, .3);
+      starburst(c, at.x, at.y, r * 1.18, e.rot, e.j, '#e8222a', '#2a0505');
+      starburst(c, at.x, at.y, r, e.rot + .12, e.j, '#ffe14d', '#2a0505');
+      c.translate(at.x, at.y); c.rotate(e.rot - .12); c.font = `${Math.max(1, 88 * s)}px ${FC}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+      c.lineWidth = 12 * s; c.strokeStyle = '#2a0505'; c.strokeText(e.word, 0, 4 * u); c.fillStyle = '#e8222a'; c.fillText(e.word, 0, 4 * u); c.restore();
+    },
+    cam(e, p) { return { shake: p < .3 ? 42 * u * (1 - p / .3) : 0 }; }
+  },
+  { id: 'brain', key: '4', name: 'Big brain', how: '☝️ Point up', trig: 'Pointing_Up', hold: 350, dur: 2.6, bottom: true,
+    sfx() { tone({ f: 1318.5, d: 1.3, v: .22 }); tone({ f: 2637, d: .9, v: .07 }); tone({ f: 1975.5, t: .12, d: 1.1, v: .12 }); },
+    world(c, e, p) { const f = F(), q = above(f, .62); drawBulb(c, q.x, Math.max(q.y, f.h * .38), Math.max(1, f.h * .22 * (p < .18 ? E.back(p / .18) : 1)), fade(p, 0, .15), p * 2.6, f.roll); },
+    screen(c, e, p) { caption(c, 'BIG BRAIN TIME', fade(p, .12, .15), { y: botY(e), fill: '#ffe66b' }); }
+  },
+  { id: 'rock', key: '5', name: 'Rock mode', how: '🤟 Thumb, index, pinky out', trig: 'ILoveYou', hold: 300, dur: 3.4,
+    sfx() { powerChord(); },
+    tick(e, p, dt) { if (p > .82) return; const n = Math.round(dt * 160 * W / 1280 + Math.random() * .6); for (let i = 0; i < n; i++) spawn({ kind: 'flame', scr: true, x: rand(-20, W + 20), y: H + 30 * u, vx: rand(-40, 40) * u, vy: -rand(280, 620) * u, life: rand(.5, 1), size: rand(40, 95) * u }); },
+    screen(c, e, p) {
+      const a = fade(p, .1, .2), g = c.createLinearGradient(0, H * .45, 0, H);
+      g.addColorStop(0, 'rgba(255,80,0,0)'); g.addColorStop(1, `rgba(255,60,0,${.5 * a})`); c.fillStyle = g; c.fillRect(0, 0, W, H);
+      caption(c, 'ROCK MODE', a, { fill: '#ffb020', stroke: '#2b0700', size: 110, y: 110 * u, rot: Math.sin(p * 30) * .06 });
+    },
+    cam(e, p) { return { shake: 16 * u * Math.abs(Math.sin(p * 38)) * fade(p, .05, .2) }; }
+  },
+  { id: 'nope', key: '6', name: 'Nope', how: '✋ Palm out, hold 1s', trig: 'Open_Palm', hold: 900, dur: 1.9,
+    sfx() { tone({ f: 95, f2: 45, t: .17, d: .4, v: .9 }); noise({ t: .17, d: .1, f: 1400, v: .5 }); },
+    screen(c, e, p) {
+      const q = clamp(p / .1, 0, 1), s = (3 - 2 * E.out(q)) * Math.min(W * .85 / 640, u * 1.1), img = stampImg('NOPE', '#e5262f');
+      c.save(); c.globalAlpha = clamp(q * 1.4, 0, 1) * fade(p, 0, .2) * .92; c.translate(W / 2, H / 2); c.rotate(-.18); c.scale(s, s);
+      c.drawImage(img, -img.width / 2, -img.height / 2); c.restore();
+    },
+    cam(e, p) { return { shake: p > .09 && p < .25 ? 34 * u * (1 - (p - .09) / .16) : 0 }; }
+  },
+  { id: 'confetti', key: '7', name: 'Confetti cannon', how: '👍 Thumbs up', trig: 'Thumb_Up', hold: 300, dur: 3.2,
+    start() {
+      for (let i = 0; i < 170; i++) {
+        const L = i % 2 === 0;
+        spawn({ kind: 'conf', scr: true, x: L ? -10 : W + 10, y: H * .92, vx: (L ? 1 : -1) * rand(250, 900) * u, vy: -rand(650, 1250) * u, g: 700 * u, drag: 1.6, vr: rand(-12, 12), size: rand(10, 22) * u, life: rand(2.2, 3.2), color: pick(CONF), ph: rand(0, 6) });
+      }
+    },
+    sfx() { noise({ d: .12, f: 1500, type: 'highpass', v: .6 }); noise({ t: .05, d: .12, f: 1500, type: 'highpass', v: .5 }); tone({ type: 'square', f: 420, f2: 1500, t: .08, d: .4, v: .07, lp: 2800 }); },
+    screen(c, e, p) { caption(c, "LET'S GOOO", fade(p, .08, .2), { size: 96, y: H * .2, rot: -.04, scale: 1 + .05 * Math.sin(p * 25) }); }
+  },
+  { id: 'scream', key: '8', name: 'Scream', how: '😱 Mouth wide open', trig: 'jawOpen', hold: 450, dur: 2.1,
+    sfx() { tone({ type: 'sawtooth', f: 620, f2: 880, d: 1.4, v: .11, lp: 2600, vib: 9, vd: .06, sus: true }); noise({ d: 1.3, f: 2200, type: 'bandpass', q: .8, v: .12 }); },
+    world(c, e, p) {
+      const f = F(), n = 2 + Math.floor(E.out(clamp(p * 1.6, 0, 1)) * 12), txt = 'A'.repeat(n) + 'H'.repeat(Math.max(1, n - 9)), base = f.h * .15 * (1 + p * .8);
+      c.save(); c.globalAlpha = fade(p, .02, .15); c.translate(f.mouth.x, f.mouth.y + f.h * .06); c.rotate(f.roll * .5 + .28);
+      c.textBaseline = 'middle'; c.lineJoin = 'round';
+      let x = f.h * .08;
+      for (let i = 0; i < txt.length; i++) {
+        const sz = base * (1 + i * .06), jy = (Math.random() - .5) * sz * .16;
+        c.font = `${sz}px ${FC}`; c.lineWidth = sz * .16; c.strokeStyle = '#1a0000'; c.strokeText(txt[i], x, jy); c.fillStyle = '#fff'; c.fillText(txt[i], x, jy);
+        x += c.measureText(txt[i]).width * .82;
+      }
+      c.restore();
+    },
+    screen(c, e, p) { vignette(c, '200,0,0', .6 * fade(p, .08, .2), .35); },
+    cam(e, p) { return { shake: 24 * u * fade(p, .05, .25) }; }
+  },
+  { id: 'zoom', key: '9', name: 'Dramatic zoom', how: '🤨 Eyebrows way up', trig: 'browUp', hold: 350, dur: 2.8,
+    sfx() { [[233, 0, .22], [233, .32, .22], [196, .64, 1.4]].forEach(([f, t, d]) => { tone({ type: 'sawtooth', f, t, d, v: .17, lp: 1300, sus: true }); tone({ type: 'square', f: f / 2, t, d, v: .08, lp: 700, sus: true }); }); },
+    cam(e, p) { const f = F(), k = zk(p); return { zoom: 1 + 1.25 * k, k, cx: f.cx, cy: f.cy }; },
+    screen(c, e, p) {
+      const k = zk(p), t = p * 2.8;
+      vignette(c, '0,0,0', .75 * k, .3); c.fillStyle = '#000'; c.fillRect(0, 0, W, 64 * u * k); c.fillRect(0, H - 64 * u * k, W, 64 * u * k);
+      [['dun', 0, W * .22], ['dun', .32, W * .45], ['DUNNN', .64, W * .73]].forEach(([w, at, x]) => {
+        if (t > at) caption(c, w, k, { x, y: H * .74, size: w === 'DUNNN' ? 104 : 76, scale: E.back(clamp((t - at) / .2, 0, 1)), rot: -.05 });
+      });
+    }
+  },
+  { id: 'zzz', key: '0', name: 'Snooze', how: '😴 Eyes shut 1.5s', trig: 'eyesShut', hold: 1500, dur: 3.4,
+    start(e) { e.next = 0; },
+    sfx() { noise({ d: 1, f: 260, v: .22 }); noise({ t: 1.5, d: 1, f: 220, v: .2 }); },
+    tick(e, p, dt) {
+      if (p > .75) return;
+      e.next -= dt; if (e.next > 0) return; e.next = .45;
+      const f = F(), q = above(f, .05);
+      spawn({ kind: 'txt', scr: true, txt: pick(['Z', 'z', 'Z']), x: q.x + f.rt.x * f.h * .38, y: q.y + f.rt.y * f.h * .38, vx: rand(40, 90) * u, vy: -rand(70, 110) * u, life: 1.8, size: f.h * .16, grow: 1.2, color: '#fff', stroke: '#2b3cff', rot: rand(-.3, .3) });
+    },
+    screen(c, e, p) { c.fillStyle = `rgba(12,10,40,${.38 * fade(p)})`; c.fillRect(0, 0, W, H); }
+  },
+  { id: 'smooch', key: 'Q', name: 'Smooch', how: '😗 Kissy lips', trig: 'pucker', hold: 400, dur: 2.4,
+    sfx() { noise({ d: .06, f: 2600, type: 'bandpass', q: 4, v: .6 }); tone({ f: 650, f2: 1300, t: .05, d: .2, v: .12 }); },
+    tick(e, p, dt) {
+      if (p > .55 || Math.random() > dt * 18) return;
+      const f = F();
+      spawn({ kind: 'heart', x: f.mouth.x, y: f.mouth.y, vx: rand(-340, 340) * u, vy: -rand(160, 420) * u, g: -60 * u, drag: 1.2, life: rand(1.1, 1.7), size: rand(26, 58) * u, color: pick(['#ff3d7f', '#ff6fa5', '#e0114f', '#ff9ec4']), rot: rand(-.4, .4), vr: rand(-1, 1) });
+    },
+    screen(c, e, p) { vignette(c, '255,61,127', .35 * fade(p), .4); }
+  },
+  { id: 'huh', key: 'W', name: 'Huh?', how: 'Tilt your head sideways', trig: 'tilt', hold: 500, dur: 2.4,
+    sfx() { tone({ f: 170, f2: 430, d: .55, v: .3, vib: 16, vd: .12 }); tone({ f: 200, f2: 520, t: .35, d: .45, v: .22, vib: 16, vd: .12 }); },
+    world(c, e, p) {
+      const f = F();
+      [[-.55, .22, -.35], [0, .45, 0], [.55, .22, .35]].forEach(([a, b, r], i) => {
+        const q = clamp((p - i * .08) / .15, 0, 1); if (q <= 0) return;
+        const s = Math.max(1, E.back(q) * f.h * .32);
+        const x = f.top.x + f.rt.x * a * f.h + f.up.x * b * f.h, y = f.top.y + f.rt.y * a * f.h + f.up.y * b * f.h + Math.sin(p * 14 + i * 2) * 6 * u;
+        c.save(); c.globalAlpha = fade(p, 0, .15); c.translate(x, y); c.rotate(r + Math.sin(p * 10 + i) * .15);
+        c.font = `${s}px ${FC}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = s * .14;
+        c.strokeStyle = '#1b1530'; c.strokeText('?', 0, 0); c.fillStyle = i === 1 ? '#ffd23f' : '#4cc9f0'; c.fillText('?', 0, 0); c.restore();
+      });
+    }
+  }
+];
+
+/* ---------- triggering ---------- */
+let fx = [];
+const held = {}, latch = {}, cool = {}, seen = {};
+function fire(r, at, silent) {
+  const now = performance.now();
+  cool[r.id] = now + r.dur * 700;
+  const e = { r, t0: now, at: at ? { ...at } : null, p: 0, slot: fx.filter(x => x.r.bottom).length % 3 };
+  r.start?.(e); fx.push(e);
+  if (silent) return;
+  if (opts.sound) { try { r.sfx(); } catch (err) { console.warn(err); } }
+  send({ t: 'fx', id: r.id });
+  const b = document.querySelector(`.grid button[data-id="${r.id}"]`);
+  if (b) { b.classList.add('hit'); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('hit'), r.dur * 1000); }
+}
+function process(T, now) {
+  for (const r of R) {
+    if (T.has(r.trig)) { seen[r.id] = now; if (!held[r.id]) held[r.id] = now; }
+    else if (now - (seen[r.id] || 0) > 180) { held[r.id] = 0; latch[r.id] = false; }
+    if (!held[r.id] || latch[r.id]) continue;
+    if (now - held[r.id] >= r.hold * K() && now >= (cool[r.id] || 0)) { latch[r.id] = true; fire(r, S.hand[r.trig]); }
+  }
+}
+
+/* ---------- tracking: MediaPipe hand gestures + face expressions ---------- */
+let hands = null, faceL = null, loading = null, lastVT = -1, flipDet = 0;
+async function fetchBytes(url, onp) {
+  const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status);
+  const total = +r.headers.get('content-length') || 0, rd = r.body.getReader(), chunks = []; let got = 0;
+  for (;;) { const { done, value } = await rd.read(); if (done) break; chunks.push(value); got += value.length; onp(got, total); }
+  const buf = new Uint8Array(got); let o = 0; for (const ch of chunks) { buf.set(ch, o); o += ch.length; }
+  return buf;
+}
+function loadModels() {
+  if (hands && faceL) return Promise.resolve();
+  return loading || (loading = (async () => {
+    try {
+      S.track = 'Loading the gesture trackers…';
+      const pr = { hand: [0, 0], face: [0, 0] }, mb = n => (n / 1048576).toFixed(1);
+      const upd = () => { const got = pr.hand[0] + pr.face[0], tot = pr.hand[1] + pr.face[1]; S.track = `Loading the gesture trackers… ${mb(got)}${tot ? ' of ' + mb(tot) : ''} MB`; };
+      const [vision, hb, fb] = await Promise.all([
+        import(MPV + '/vision_bundle.mjs'),
+        fetchBytes(MODEL.hand, (a, b) => { pr.hand = [a, b]; upd(); }),
+        fetchBytes(MODEL.face, (a, b) => { pr.face = [a, b]; upd(); })
+      ]);
+      S.track = 'Starting the gesture trackers…';
+      const fs = await vision.FilesetResolver.forVisionTasks(MPV + '/wasm');
+      const make = async (Cls, buf, extra) => {
+        for (const delegate of ['GPU', 'CPU']) {
+          try { return await Cls.createFromOptions(fs, { baseOptions: { modelAssetBuffer: new Uint8Array(buf), delegate }, runningMode: 'VIDEO', ...extra }); }
+          catch (err) { if (delegate === 'CPU') throw err; console.warn('GPU failed, trying CPU', err); }
+        }
+      };
+      hands = await make(vision.GestureRecognizer, hb, { numHands: 1 });
+      faceL = await make(vision.FaceLandmarker, fb, { numFaces: 1, outputFaceBlendshapes: true });
+      S.track = '';
+    } catch (err) {
+      console.error(err); loading = null;
+      S.track = "Gestures couldn't load on this device. Tap the reactions instead.";
+    }
+  })());
+}
+function detect() {
+  if (S.src !== 'camera' || S.camOff || !opts.gest || !hands || !faceL || cam.readyState < 2 || cam.currentTime === lastVT) return;
+  lastVT = cam.currentTime;
+  const ts = performance.now(), k = K();
+  computeFit(); flipDet ^= 1;
+  if (flipDet) {
+    const T = new Set(); S.hand = {}; S.gest = '';
+    try {
+      const g = hands.recognizeForVideo(cam, ts);
+      (g.landmarks || []).forEach((lm, i) => {
+        const top = g.gestures?.[i]?.[0];
+        if (top && top.categoryName !== 'None') {
+          S.gest = top.categoryName.replace('_', ' ');
+          if (top.score > .55 * k) { T.add(top.categoryName); S.hand[top.categoryName] = mapPt(lm[9]); }
+        }
+      });
+    } catch (err) { console.warn(err); }
+    S.handT = T;
+  } else {
+    const T = new Set();
+    try {
+      const r = faceL.detectForVideo(cam, ts);
+      if (r.faceLandmarks?.length) {
+        S.face = smoothFace(S.face, faceFromLm(r.faceLandmarks[0]), .6); S.faceSeen = ts;
+        const bs = {}; (r.faceBlendshapes?.[0]?.categories || []).forEach(c => { bs[c.categoryName] = c.score; }); S.sig = bs;
+        const s = n => bs[n] || 0;
+        if (s('jawOpen') > .55 * k) T.add('jawOpen');
+        if ((s('browInnerUp') + (s('browOuterUpLeft') + s('browOuterUpRight')) / 2) / 2 > .42 * k) T.add('browUp');
+        if (s('eyeBlinkLeft') > .5 * k && s('eyeBlinkRight') > .5 * k) T.add('eyesShut');
+        if (s('mouthPucker') > .6 * k && s('jawOpen') < .3) T.add('pucker');
+        if (Math.abs(S.face.roll) > .32 * k) T.add('tilt');
+      } else if (ts - S.faceSeen > 600) { S.face = null; S.sig = {}; }
+    } catch (err) { console.warn(err); }
+    S.faceT = T;
+  }
+  process(new Set([...S.handT, ...S.faceT]), ts);
+}
+
+/* ---------- picture sources ---------- */
+const BOKEH = [[.14, .19, .1, 'rgba(255,210,63,.2)'], [.86, .17, .13, 'rgba(76,201,240,.18)'], [.77, .78, .12, 'rgba(255,61,127,.16)'], [.17, .83, .1, 'rgba(185,140,255,.18)']];
+function backdrop() {
+  const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#2b2156'); g.addColorStop(1, '#0f0c1d'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const m = Math.max(W, H);
+  for (const [x, y, r, c] of BOKEH) { const gg = ctx.createRadialGradient(x * W, y * H, 0, x * W, y * H, r * m); gg.addColorStop(0, c); gg.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(x * W, y * H, r * m, 0, 7); ctx.fill(); }
+}
+function blob(x, y, rx, ry, col) { ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, 7); ctx.fill(); }
+function drawToon(now) {
+  const t = now / 1000, on = id => fx.some(e => e.r.id === id);
+  backdrop();
+  const h = Math.min(H * .44, W * .62), roll = Math.sin(t * .9) * .05 + (on('huh') ? .36 : 0), cx = W / 2 + Math.sin(t * .6) * 18 * u, cy = H * .47;
+  blob(cx, H + h * .22, h * .95, h * .78, '#ff3d7f');
+  ctx.fillStyle = '#c98e6b'; ctx.fillRect(cx - h * .13, cy + h * .3, h * .26, h * .45);
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(roll);
+  blob(-h * .4, h * .02, h * .06, h * .1, '#e6b08a'); blob(h * .4, h * .02, h * .06, h * .1, '#e6b08a');
+  blob(0, 0, h * .4, h * .5, '#efbd97');
+  blob(h * .08, h * .06, h * .3, h * .4, 'rgba(255,255,255,.08)');
+  ctx.fillStyle = '#2a1a12'; ctx.beginPath(); ctx.ellipse(0, -h * .22, h * .43, h * .3, 0, Math.PI, 2 * Math.PI); ctx.fill();
+  const ey = -h * .06, ex = h * .15;
+  ctx.strokeStyle = '#2a1a12'; ctx.lineCap = 'round';
+  if (on('zzz')) { ctx.lineWidth = h * .02; for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(s * ex, ey, h * .05, .15 * Math.PI, .85 * Math.PI); ctx.stroke(); } }
+  else {
+    const blink = t % 4 < .12;
+    for (const s of [-1, 1]) { blob(s * ex, ey, h * .065, blink ? h * .01 : h * (on('zoom') ? .08 : .06), '#fff'); if (!blink) blob(s * ex + Math.sin(t * .7) * h * .015, ey, h * .03, h * .03, '#1b1530'); }
+  }
+  const by = ey - h * (on('zoom') ? .16 : .11); ctx.lineWidth = h * .025;
+  for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(s * (ex - h * .06), by - (on('womp') ? h * .03 : 0)); ctx.lineTo(s * (ex + h * .06), by); ctx.stroke(); }
+  blob(-h * .24, h * .14, h * .05, h * .03, 'rgba(255,90,120,.35)'); blob(h * .24, h * .14, h * .05, h * .03, 'rgba(255,90,120,.35)');
+  const my = h * .25; ctx.lineWidth = h * .022;
+  if (on('scream')) blob(0, my, h * .09, h * .13, '#3a0a14');
+  else if (on('smooch')) blob(0, my, h * .035, h * .03, '#e0114f');
+  else if (on('womp')) { ctx.beginPath(); ctx.arc(0, my + h * .07, h * .08, 1.15 * Math.PI, 1.85 * Math.PI); ctx.stroke(); }
+  else { ctx.beginPath(); ctx.arc(0, my - h * .05, h * .1, .15 * Math.PI, .85 * Math.PI); ctx.stroke(); }
+  ctx.restore();
+  S.face = makeFace(cx, cy, h, roll);
+}
+function drawCamOff() {
+  backdrop();
+  const m = Math.min(W, H);
+  blob(W / 2, H / 2 - m * .04, m * .16, m * .16, 'rgba(255,255,255,.14)');
+  ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.font = `500 ${28 * u}px ${FU}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('Camera off', W / 2, H / 2 + m * .2);
+}
+function drawSource(now) {
+  if (S.src === 'showcase' || S.src === 'cartoon') return drawToon(now);
+  if (S.camOff) return drawCamOff();
+  if (cam.readyState >= 2) {
+    computeFit(); ctx.save();
+    if (S.facing === 'user') { ctx.translate(W, 0); ctx.scale(-1, 1); }
+    ctx.drawImage(cam, fit.ox, fit.oy, fit.dw, fit.dh); ctx.restore();
+  } else backdrop();
+}
+function sizeCanvas() {
+  let vw, vh;
+  if (S.src === 'camera') { if (!cam.videoWidth) return; vw = cam.videoWidth; vh = cam.videoHeight; }
+  else { const portrait = innerHeight > innerWidth; vw = portrait ? 540 : 960; vh = portrait ? 960 : 540; }
+  const s = 960 / Math.max(vw, vh), nw = Math.round(vw * s / 2) * 2, nh = Math.round(vh * s / 2) * 2;
+  if (nw !== W || nh !== H) { W = nw; H = nh; cv.width = W; cv.height = H; u = Math.min(W, H) / 720; }
+}
+
+/* ---------- render loop ---------- */
+let lastT = performance.now(), rafAt = 0;
+function frame(now) {
+  const dt = clamp((now - lastT) / 1000, 0, .05); lastT = now;
+  sizeCanvas();
+  detect();
+  if (S.src === 'showcase' && now > S.nextShow) {
+    const r = pick(R.filter(x => x.id !== S.lastShow)); S.lastShow = r.id; fire(r, null, true); S.nextShow = now + 2700;
+  }
+  fx = fx.filter(e => { e.p = (now - e.t0) / (e.r.dur * 1000); if (e.p >= 1) return false; e.r.tick?.(e, e.p, dt); return true; });
+  stepParts(dt);
+  let zoom = 1, shake = 0, zc = { x: W / 2, y: H / 2 };
+  for (const e of fx) {
+    const q = e.r.cam?.(e, e.p); if (!q) continue;
+    shake += q.shake || 0;
+    if ((q.zoom || 1) > zoom) { zoom = q.zoom; zc = { x: W / 2 + (q.cx - W / 2) * q.k, y: H / 2 + (q.cy - H / 2) * q.k }; }
+  }
+  zoom *= 1 + shake / Math.min(W, H) * 1.8;
+  const hw = W / 2 / zoom, hh = H / 2 / zoom; zc.x = clamp(zc.x, hw, W - hw); zc.y = clamp(zc.y, hh, H - hh);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+  ctx.save();
+  ctx.translate(W / 2 + (Math.random() - .5) * shake, H / 2 + (Math.random() - .5) * shake); ctx.scale(zoom, zoom); ctx.translate(-zc.x, -zc.y);
+  drawSource(now);
+  for (const e of fx) e.r.world?.(ctx, e, e.p);
+  drawParts(ctx, false);
+  ctx.restore();
+  for (const e of fx) e.r.screen?.(ctx, e, e.p);
+  drawParts(ctx, true);
+}
+function raf(t) { rafAt = performance.now(); frame(t); requestAnimationFrame(raf); }
+requestAnimationFrame(raf);
+// Browsers pause animation frames for hidden or covered windows; this worker clock keeps the outgoing video moving.
+try {
+  const wk = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),33)'], { type: 'text/javascript' })));
+  wk.onmessage = () => { const now = performance.now(); if (now - rafAt > 100) frame(now); };
+} catch (e) {}
+
+/* ---------- camera + microphone ---------- */
+let camStream = null, micTrack = null, outStream = null, wake = null;
+const camConstraints = () => ({ facingMode: { ideal: S.facing }, width: { ideal: 1280 }, height: { ideal: 720 } });
+async function startMedia(toon) {
+  audio();
+  if (outStream) return;
+  if (!toon) {
+    if (!navigator.mediaDevices?.getUserMedia) { const e = new Error('nocam'); e.name = 'NoMediaDevices'; throw e; }
+    let st;
+    try { st = await navigator.mediaDevices.getUserMedia({ video: camConstraints(), audio: { echoCancellation: true, noiseSuppression: true } }); }
+    catch (err) { if (err.name === 'NotAllowedError' || err.name === 'NotFoundError') throw err; st = await navigator.mediaDevices.getUserMedia({ video: camConstraints(), audio: false }); }
+    camStream = new MediaStream(st.getVideoTracks()); micTrack = st.getAudioTracks()[0] || null;
+    cam.srcObject = camStream; await cam.play().catch(() => {});
+    S.src = 'camera'; if (opts.gest) loadModels();
+    navigator.mediaDevices.enumerateDevices?.().then(d => { $('#cFlip').hidden = d.filter(x => x.kind === 'videoinput').length < 2; }).catch(() => {});
+  } else {
+    S.src = 'cartoon';
+    try { micTrack = (await navigator.mediaDevices.getUserMedia({ audio: true })).getAudioTracks()[0] || null; } catch (e) { micTrack = null; }
+  }
+  fx = []; parts = []; S.face = null;
+  const vs = cv.captureStream(30);
+  outStream = new MediaStream([...vs.getVideoTracks(), ...(micTrack ? [micTrack] : [])]);
+  $('#cMic').classList.toggle('off', !micTrack);
+  $('#cCam').classList.toggle('off', S.src !== 'camera');
+  requestWake();
+}
+async function restartCam() {
+  camStream?.getTracks().forEach(t => t.stop());
+  camStream = await navigator.mediaDevices.getUserMedia({ video: camConstraints(), audio: false });
+  cam.srcObject = camStream; await cam.play().catch(() => {});
+  lastVT = -1; S.face = null;
+}
+async function requestWake() { try { wake = await navigator.wakeLock?.request('screen'); } catch (e) {} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && outStream) requestWake(); });
+
+/* ---------- calling (peer-to-peer through PeerJS) ---------- */
+const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
+const NET = ['network', 'server-error', 'socket-error', 'socket-closed'];
+let peer = null, call = null, conn = null, room = '', everConnected = false, joinTimer = 0, hostRetries = 0, timerT = 0, callStart = 0;
+const hostId = () => 'reactcall-' + room;
+const inviteUrl = () => location.href.split('#')[0] + '#' + room;
+function newRoom() { const a = new Uint8Array(8); crypto.getRandomValues(a); return [...a].map(b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join(''); }
+function send(m) { try { if (conn && conn.open) conn.send(m); } catch (e) {} }
+function setupData(d) {
+  conn = d;
+  d.on('data', m => {
+    if (!m || typeof m !== 'object') return;
+    if (m.t === 'fx') { const r = R.find(x => x.id === m.id); if (r && opts.sound) { try { r.sfx(); } catch (e) {} } }
+    else if (m.t === 'bye') remoteLeft('They hung up.');
+  });
+  d.on('close', () => { if (conn === d) remoteLeft('The call ended.'); });
+}
+function watch(c) {
+  const pc = c.peerConnection; if (!pc) return; let t = 0;
+  pc.addEventListener('iceconnectionstatechange', () => {
+    const s = pc.iceConnectionState;
+    if (s === 'failed' && call === c) {
+      if (everConnected || S.intent === 'host') remoteLeft('Lost the connection.');
+      else { cleanupCall(); fail("Couldn't connect", 'One of you may be on a network that blocks direct calls. Put both phones on Wi-Fi and try again.'); }
+    } else if (s === 'disconnected') {
+      clearTimeout(t); t = setTimeout(() => { if (call === c && pc.iceConnectionState === 'disconnected') remoteLeft('Lost the connection.'); }, 7000);
+    }
+  });
+}
+function showRemote(stream) {
+  everConnected = true; clearTimeout(joinTimer);
+  if (remote.srcObject !== stream) remote.srcObject = stream;
+  remote.muted = false;
+  remote.play().then(() => { $('#unmute').hidden = true; }).catch(() => { $('#unmute').hidden = false; });
+  if (S.state !== 'call') { setState('call'); callStart = Date.now(); }
+}
+function cleanupCall() {
+  clearTimeout(joinTimer); $('#unmute').hidden = true;
+  const c = call, d = conn; call = null; conn = null;
+  try { c?.close(); } catch (e) {} try { d?.close(); } catch (e) {}
+  remote.srcObject = null;
+}
+function remoteLeft(msg) {
+  cleanupCall();
+  if (S.intent === 'host') { setState('invite'); toast(msg + ' Waiting for them to come back.'); }
+  else ended('Call ended', msg, 'Rejoin');
+}
+function ended(title, msg, again) { setState('ended'); $('#endTitle').textContent = title; $('#endMsg').textContent = msg; $('#bAgain').textContent = again; }
+function fail(title, msg) { ended(title, msg, 'Try again'); }
+function hangUp() {
+  send({ t: 'bye' });
+  setTimeout(() => { cleanupCall(); ended('Call ended', 'You hung up.', S.intent === 'host' ? 'Wait for them again' : 'Rejoin'); }, 150);
+}
+
+async function startHosting(toon) {
+  S.intent = 'host'; S.wantToon = !!toon;
+  try { await startMedia(toon); } catch (err) { return mediaFail(err); }
+  if (!room) { room = newRoom(); history.replaceState(null, '', '#' + room); }
+  try { sessionStorage.setItem('rc-host-' + room, '1'); } catch (e) {}
+  $('#inviteUrl').value = inviteUrl();
+  setState('invite');
+  openHostPeer();
+}
+function openHostPeer() {
+  if (!window.Peer) return fail("Couldn't load the calling part", 'Check your internet connection and reload the page.');
+  if (peer && !peer.destroyed) return;
+  peer = new window.Peer(hostId(), { config: ICE, debug: 1 });
+  peer.on('open', () => { hostRetries = 0; });
+  peer.on('call', c => {
+    if (call || S.state !== 'invite') { c.close(); return; }
+    call = c; watch(c); c.answer(outStream);
+    c.on('stream', showRemote);
+    c.on('close', () => { if (call === c) remoteLeft('The call ended.'); });
+  });
+  peer.on('connection', d => { if (conn && conn.open) { d.close(); return; } setupData(d); });
+  peer.on('disconnected', () => setTimeout(() => { if (peer && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 2000));
+  peer.on('error', err => {
+    if (err.type === 'unavailable-id') {
+      peer.destroy(); peer = null;
+      if (++hostRetries < 8) { toast('Getting your call ready…'); setTimeout(openHostPeer, 4000); }
+      else fail('That call link is busy', 'Start a new call to get a fresh link.');
+    } else if (NET.includes(err.type)) toast('Lost touch with the call server. Retrying…');
+    else console.warn(err);
+  });
+}
+async function joinCall(toon) {
+  S.intent = 'join'; S.wantToon = !!toon;
+  try { await startMedia(toon); } catch (err) { return mediaFail(err); }
+  everConnected = false; setState('connecting'); $('#connMsg').textContent = 'Calling your friend…';
+  if (!window.Peer) return fail("Couldn't load the calling part", 'Check your internet connection and reload the page.');
+  if (!peer || peer.destroyed) {
+    peer = new window.Peer({ config: ICE, debug: 1 });
+    peer.on('disconnected', () => setTimeout(() => { if (peer && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 2000));
+    peer.on('error', err => {
+      if (err.type === 'peer-unavailable') { cleanupCall(); fail("Your friend isn't on the call page", 'Ask them to open the link (or start the call again), then tap Try again.'); }
+      else if (NET.includes(err.type)) { if (!everConnected) { cleanupCall(); fail("Can't reach the call server", 'Check your internet connection, then try again.'); } }
+      else console.warn(err);
+    });
+  }
+  const go = () => {
+    setupData(peer.connect(hostId(), { reliable: true }));
+    const c = peer.call(hostId(), outStream, { constraints: { offerToReceiveAudio: true, offerToReceiveVideo: true } });
+    if (!c) return fail("Couldn't connect", 'Try again in a moment.');
+    call = c; watch(c);
+    c.on('stream', showRemote);
+    c.on('close', () => { if (call === c) remoteLeft('The call ended.'); });
+  };
+  if (peer.open) go(); else peer.once('open', go);
+  clearTimeout(joinTimer);
+  joinTimer = setTimeout(() => { if (!everConnected && S.state === 'connecting') { cleanupCall(); fail("Couldn't connect", 'One of you may be on a network that blocks direct calls. Put both phones on Wi-Fi and try again.'); } }, 25000);
+}
+function mediaFail(err) {
+  const n = err?.name;
+  fail(n === 'NotAllowedError' ? 'Camera blocked' : n === 'NotFoundError' ? 'No camera found' : n === 'NotReadableError' ? 'Camera busy' : "Camera didn't start",
+    n === 'NotAllowedError' ? 'Allow the camera and microphone for this site in your browser settings, then try again. Or join as a cartoon.'
+      : n === 'NotReadableError' ? 'Another app is using the camera. Close it and try again.'
+      : n === 'NoMediaDevices' ? 'This browser blocks the camera here. Open the link in Safari or Chrome.'
+      : 'Try again, or join as a cartoon.');
+}
+
+/* ---------- screens + controls ---------- */
+function setState(s) { S.state = s; document.body.dataset.state = s; if (s !== 'call' && s !== 'invite') document.body.classList.remove('trayopen'); }
+let toastT = 0;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 3200); }
+function fitRemote() {
+  const rw = remote.videoWidth, rh = remote.videoHeight; if (!rw || !rh) return;
+  remote.style.objectFit = (rw > rh) === (innerWidth > innerHeight) ? 'cover' : 'contain';
+}
+remote.addEventListener('resize', fitRemote); remote.addEventListener('loadedmetadata', fitRemote); addEventListener('resize', fitRemote);
+remote.addEventListener('click', () => { remote.style.objectFit = remote.style.objectFit === 'contain' ? 'cover' : 'contain'; });
+$('#unmute').addEventListener('click', () => { audio(); remote.play().then(() => { $('#unmute').hidden = true; }).catch(() => {}); });
+
+$('#bStart').addEventListener('click', () => startHosting(false));
+$('#bStartToon').addEventListener('click', () => startHosting(true));
+$('#bJoin').addEventListener('click', () => joinCall(false));
+$('#bJoinToon').addEventListener('click', () => joinCall(true));
+$('#bAgain').addEventListener('click', () => {
+  if (S.intent === 'host') { if (outStream) { setState('invite'); $('#inviteUrl').value = inviteUrl(); openHostPeer(); } else startHosting(S.wantToon); }
+  else joinCall(S.wantToon);
+});
+$('#bNew').addEventListener('click', () => {
+  cleanupCall(); try { peer?.destroy(); } catch (e) {} peer = null; room = '';
+  history.replaceState(null, '', location.pathname + location.search);
+  startHosting(S.wantToon);
+});
+async function copyLink() {
+  const url = inviteUrl();
+  try { await navigator.clipboard.writeText(url); toast('Link copied. Paste it in a message to your friend.'); }
+  catch (e) { const i = $('#inviteUrl'); i.focus(); i.select(); try { document.execCommand('copy'); toast('Link copied.'); } catch (_) { toast('Select the link and copy it.'); } }
+}
+$('#bCopy').addEventListener('click', copyLink);
+if (!navigator.share) $('#bShare').hidden = true;
+$('#bShare').addEventListener('click', async () => { try { await navigator.share({ title: 'Reaction Call', text: 'Join my Reaction Call', url: inviteUrl() }); } catch (e) {} });
+
+$('#cMic').addEventListener('click', ev => {
+  if (!micTrack) return toast('No microphone on this call.');
+  micTrack.enabled = !micTrack.enabled; ev.currentTarget.classList.toggle('off', !micTrack.enabled);
+  ev.currentTarget.setAttribute('aria-label', micTrack.enabled ? 'Mute microphone' : 'Unmute microphone');
+});
+$('#cCam').addEventListener('click', async ev => {
+  const b = ev.currentTarget;
+  if (S.src !== 'camera') return toast("You're a cartoon on this call.");
+  if (!S.camOff) { S.camOff = true; camStream?.getTracks().forEach(t => t.stop()); b.classList.add('off'); b.setAttribute('aria-label', 'Turn camera on'); }
+  else { try { await restartCam(); S.camOff = false; b.classList.remove('off'); b.setAttribute('aria-label', 'Turn camera off'); } catch (e) { toast("The camera didn't come back on."); } }
+});
+$('#cFlip').addEventListener('click', async () => {
+  if (S.src !== 'camera' || S.camOff) return;
+  S.facing = S.facing === 'user' ? 'environment' : 'user';
+  try { await restartCam(); } catch (e) { S.facing = S.facing === 'user' ? 'environment' : 'user'; toast("Couldn't switch cameras."); }
+});
+$('#cReact').addEventListener('click', ev => { audio(); const on = document.body.classList.toggle('trayopen'); ev.currentTarget.classList.toggle('on', on); });
+$('#cEnd').addEventListener('click', hangUp);
+
+$('#grid').innerHTML = R.map(r => `<button type="button" data-id="${r.id}"><b>${r.name}</b><small>${r.how}</small></button>`).join('');
+$('#grid').addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; audio(); fire(R.find(r => r.id === b.dataset.id), null); });
+const bind = (id, key, after) => { const el = $(id); el.checked = !!opts[key]; el.addEventListener('change', () => { opts[key] = el.checked; save(); after?.(el.checked); }); };
+bind('#oGest', 'gest', on => { if (on && S.src === 'camera') loadModels(); });
+bind('#oSound', 'sound', on => { if (on) audio(); });
+const sens = $('#oSens'); sens.value = opts.sens; sens.addEventListener('input', () => { opts.sens = +sens.value; save(); });
+addEventListener('keydown', ev => {
+  if (ev.metaKey || ev.ctrlKey || ev.altKey || ev.repeat || ev.target.matches?.('input')) return;
+  if (S.state !== 'call' && S.state !== 'invite') return;
+  const r = R.find(x => x.key === ev.key.toUpperCase());
+  if (r) { audio(); fire(r, null); }
+});
+
+function updUI() {
+  const pill = $('#pill');
+  if (S.state === 'invite') pill.textContent = 'Waiting for your friend';
+  else if (S.state === 'call') { const s = Math.floor((Date.now() - callStart) / 1000); pill.textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; }
+  $('#trk').textContent = S.src !== 'camera' ? 'Tap a reaction to fire it. Gestures work when you join with a camera.'
+    : !opts.gest ? 'Auto is off. Tap a reaction to fire it.'
+    : S.track || `Watching for gestures${S.gest ? ' · seeing ' + S.gest : ''}${S.face ? '' : ' · no face in view'}`;
+}
+setInterval(updUI, 250);
+
+addEventListener('hashchange', () => location.reload());
+document.fonts?.load?.('40px Bangers').catch(() => {});
+document.fonts?.load?.("20px 'Press Start 2P'").catch(() => {});
+document.fonts?.ready?.then(() => { for (const k in stampCache) delete stampCache[k]; });
+
+room = location.hash.slice(1).replace(/[^a-z0-9]/gi, '').slice(0, 16);
+let wasHost = false; try { wasHost = !!room && sessionStorage.getItem('rc-host-' + room) === '1'; } catch (e) {}
+setState(room && !wasHost ? 'join' : 'home');
+</script>
+</body>
+</html>
